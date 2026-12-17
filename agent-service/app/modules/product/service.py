@@ -1,0 +1,46 @@
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .models import Product
+from .repository import ProductRepository
+from decimal import Decimal
+
+class ProductService:
+
+
+    def __init__(self, session: AsyncSession):
+        self.session = session
+        self.repository = ProductRepository(session)
+
+
+    async def list_products(self, category: str | None = None) -> list[Product]:
+        return await self.repository.list_by_category(category)
+
+    async def list_product_page(
+            self,
+            category: str | None = None,
+            product_name: str | None = None,
+            page: int = 1,
+            page_size: int = 20
+    ) -> tuple[list[Product], int]:
+        return await self.repository.list_page_by_category(category, product_name, page, page_size)
+
+    async def list_candidates(
+        self,
+        categories: list[str],
+        premium_min: Decimal | None,
+        limit_per_category: int,
+    ) -> list[Product]:
+
+        candidate_products: list[Product] = []
+
+        for category in dict.fromkeys(categories):
+            products = await self.repository.find_limited_by_category(
+                category=category,
+                premium_min=premium_min,
+                limit=limit_per_category,
+            )
+            candidate_products.extend(products)
+
+        return candidate_products
+
+

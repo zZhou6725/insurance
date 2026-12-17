@@ -1,0 +1,28 @@
+# Python 虚拟环境
+.venv/
+venv/
+
+# Python 缓存
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+
+# 环境密钥（保留 .env.example 给别人参考）
+.env
+.env.local
+.env.*.local
+
+# 运行时、临时数据
+scripts/
+notebooks/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
