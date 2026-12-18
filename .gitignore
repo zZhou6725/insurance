@@ -1,1 +1,10 @@
-deploy/
+# 仅跟踪 PostgreSQL 初始化脚本和迁移；其余部署文件（尤其 milvus/user.yaml）保持忽略
+deploy/*
+!deploy/postgres/
+deploy/postgres/*
+!deploy/postgres/init/
+deploy/postgres/init/*
+!deploy/postgres/init/*.sql
+!deploy/postgres/migrations/
+deploy/postgres/migrations/*
+!deploy/postgres/migrations/*.sql
