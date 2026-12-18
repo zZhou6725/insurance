@@ -56,3 +56,11 @@ async def list_candidates(
         premium_min=premium_min,
         limit_per_category=limit_per_category,
     )
+
+
+@router.get("/{product_id}", response_model=ProductResponse, summary="查询产品详情")
+async def get_product(
+    product_id: int,
+    service: ProductService = Depends(get_product_service),
+) -> Product:
+    return await service.get_product(product_id)

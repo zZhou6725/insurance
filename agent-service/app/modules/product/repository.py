@@ -9,6 +9,9 @@ class ProductRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
+    async def get_by_id(self, product_id: int) -> Product | None:
+        return await self.session.get(Product, product_id)
+
     async def list_by_category(self, category: str | None = None) -> list[Product]:
         # 1.动态条件
         # 1.1产品必须是上架的的产品
@@ -77,5 +80,4 @@ class ProductRepository:
             .limit(limit)
         )
         return products.all()
-
 

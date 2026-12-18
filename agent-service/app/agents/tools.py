@@ -9,7 +9,11 @@ from app.agents.schemas import InsuranceAgentContext
 from app.infra.database import AsyncSessionFactory
 from app.modules.product.models import Product
 from app.modules.product.service import ProductService
-from app.modules.insurance_plan.schemas import InsurancePlanCreate
+from app.modules.insurance_plan.schemas import (
+    InsurancePlanCreate,
+    InsurancePlanSaveItem,
+    InsurancePlanSaveRequest,
+)
 from app.modules.insurance_plan.service import InsurancePlanService
 from decimal import Decimal
 
@@ -27,18 +31,25 @@ async def query_candidate_products(
             limit_per_category: 每个险种最多返回的产品数量，可选参数，默认5。
         """
 
-    async with AsyncSessionFactory() as session:
-        # 1. 初始化service
-        service = ProductService(session)
-        # 2. 调用service，得到候选产品
-        products: list[Product] = await service.list_candidates(
-            categories,
-            premium_min,
-            limit_per_category
-        )
+    try:
+        async with AsyncSessionFactory() as session:
+            # 1. 初始化service
+            service = ProductService(session)
+            # 2. 调用service，得到候选产品
+            products: list[Product] = await service.list_candidates(
+                categories,
+                premium_min,
+                limit_per_category
+            )
 
-        # 3.返回给AI，最好把Product处理成json返回
-        return jsonable_encoder(products)
+            # 3.返回给AI，最好把Product处理成json返回
+            return jsonable_encoder(products)
+    except Exception:
+        # 工具异常必须转成 ToolMessage，否则会留下悬空的 tool_call，污染整个会话
+        return json.dumps(
+            {"error": "候选产品查询暂时失败，请稍后再试。"},
+            ensure_ascii=False,
+        )
 
 @tool
 async def save_insurance_plan(
@@ -61,15 +72,33 @@ async def save_insurance_plan(
     if decision.get("action") != "approve":
         return {"message": f"用户取消保存保险方案, 原因:{decision.get('reject_reason')}"}
 
-    async with AsyncSessionFactory() as session:
-        service = InsurancePlanService(session)
-        plan_id = await service.create_plan(
-            user_id=runtime.context.user_id,
-            data=plan,
-        )
+    try:
+        async with AsyncSessionFactory() as session:
+            service = InsurancePlanService(session)
+            saved_plan = await service.save_current_plan(
+                user_id=runtime.context.user_id,
+                data=InsurancePlanSaveRequest(
+                    plan_name=plan.plan_name,
+                    summary=plan.summary,
+                    budget_note=plan.budget_note,
+                    insured_profile=plan.insured_profile,
+                    items=[
+                        InsurancePlanSaveItem(
+                            product_id=item.product_id,
+                            category=item.category,
+                            priority=item.priority,
+                            recommendation_reason=item.recommendation_reason,
+                            annual_premium_budget=item.annual_premium_budget,
+                        )
+                        for item in plan.items
+                    ],
+                ),
+            )
+    except Exception:
+        return {"message": "保险方案保存失败，请稍后再试。"}
 
     return {
-        "plan_id": str(plan_id),
+        "plan_id": str(saved_plan.id),
         "message": "保险方案保存成功",
     }
 
@@ -85,9 +114,12 @@ async def query_product_clause(
         k: 返回的文档数量
         product_id: 保险产品ID。
     """
-    from app.rag import retriever
+    try:
+        from app.rag import retriever
 
-    chunks = await retriever.retrieve(query, k, product_id)
+        chunks = await retriever.retrieve(query, k, product_id)
+    except Exception:
+        return "保险条款检索服务暂时不可用，请稍后再试；当前无法核对条款原文，请不要编造条款内容。"
 
     if not chunks:
         return "没有查询到相关保险条款。"
@@ -116,4 +148,3 @@ async def query_product_clause(
     #     f"内容：{chunk.content}"
     #     for chunk in chunks
     # )
-

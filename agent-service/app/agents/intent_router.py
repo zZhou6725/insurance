@@ -17,7 +17,7 @@ SYSTEM_PROMPT = """
 intent只能从以下选项中选择：
 - recommendation_plan：保险产品咨询、产品条款、保险推荐、方案管理和投保咨询
 - claim：报案、理赔责任、理赔材料、理赔流程和理赔进度
-- human_handoff：投诉、高风险问题或用户明确要求人工服务
+- human_handoff：投诉、高风险或复杂问题，或用户明确要求人工服务
 - chitchat：与保险业务无关的普通聊天
 - fallback：无法判断用户意图
 """.strip()

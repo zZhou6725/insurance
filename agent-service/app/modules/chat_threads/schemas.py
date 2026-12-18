@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 from uuid import UUID
 
 from pydantic import Field, field_validator
@@ -37,3 +37,4 @@ class ChatHistoryResponse(BaseSchemas):
 
     thread_id: UUID
     messages: list[ChatMessageResponse]
+    interrupt: dict[str, Any] | None = None

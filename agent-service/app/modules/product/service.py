@@ -1,6 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import Product
+from .exceptions import ProductNotFoundError
 from .repository import ProductRepository
 from decimal import Decimal
 
@@ -11,6 +12,11 @@ class ProductService:
         self.session = session
         self.repository = ProductRepository(session)
 
+    async def get_product(self, product_id: int) -> Product:
+        product = await self.repository.get_by_id(product_id)
+        if product is None:
+            raise ProductNotFoundError
+        return product
 
     async def list_products(self, category: str | None = None) -> list[Product]:
         return await self.repository.list_by_category(category)
@@ -42,5 +48,4 @@ class ProductService:
             candidate_products.extend(products)
 
         return candidate_products
-
 

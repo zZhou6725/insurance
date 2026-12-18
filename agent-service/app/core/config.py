@@ -78,6 +78,21 @@ class ChatSettings(EnvSettings):
     """Chat闲聊对话相关配置"""
     MAX_CHITCHAT_COUNT: int = Field(alias="MAX_CHITCHAT_COUNT",default=3)
 
+class AuthSettings(EnvSettings):
+    """JWT 认证相关配置"""
+    jwt_secret_key: str = Field(alias="JWT_SECRET_KEY", min_length=32)
+    jwt_algorithm: str = Field(alias="JWT_ALGORITHM", default="HS256")
+    access_token_expire_minutes: int = Field(
+        alias="JWT_ACCESS_TOKEN_EXPIRE_MINUTES",
+        default=60,
+        ge=1,
+    )
+    refresh_token_expire_days: int = Field(
+        alias="JWT_REFRESH_TOKEN_EXPIRE_DAYS",
+        default=7,
+        ge=1,
+    )
+
 
 class Settings(BaseSettings):
     app: AppSettings = Field(default_factory=AppSettings)
@@ -86,6 +101,7 @@ class Settings(BaseSettings):
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
     rag: RagSettings = Field(default_factory=RagSettings)
     chat: ChatSettings = Field(default_factory=ChatSettings)
+    auth: AuthSettings = Field(default_factory=AuthSettings)
 
 # 项目启动直接初始化
 settings = Settings()

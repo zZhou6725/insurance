@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.common.models import Base, CreateAtMixin, UpdateAtMixin
+from app.modules.product.models import Product
 
 
 class InsurancePlan(Base, CreateAtMixin, UpdateAtMixin):
@@ -25,6 +26,7 @@ class InsurancePlan(Base, CreateAtMixin, UpdateAtMixin):
     )
     plan_name: Mapped[str] = mapped_column(String(120))
     summary: Mapped[str | None] = mapped_column(Text)
+    budget_note: Mapped[str | None] = mapped_column(Text)
     insured_profile: Mapped[dict[str, Any]] = mapped_column(
         JSONB,
         default=dict,
@@ -37,6 +39,11 @@ class InsurancePlan(Base, CreateAtMixin, UpdateAtMixin):
         String(30),
         default="uninsured",
         server_default="uninsured",
+    )
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    items: Mapped[list["InsurancePlanItem"]] = relationship(
+        back_populates="plan",
+        cascade="all, delete-orphan",
     )
 
 
@@ -59,6 +66,7 @@ class InsurancePlanItem(Base, CreateAtMixin, UpdateAtMixin):
         BigInteger,
         ForeignKey("products.id"),
     )
+    category: Mapped[str | None] = mapped_column(String(50))
     priority: Mapped[int] = mapped_column(
         Integer,
         default=1,
@@ -75,5 +83,4 @@ class InsurancePlanItem(Base, CreateAtMixin, UpdateAtMixin):
     )
 
     plan: Mapped["InsurancePlan"] = relationship(back_populates="items")
-
-
+    product: Mapped["Product"] = relationship()

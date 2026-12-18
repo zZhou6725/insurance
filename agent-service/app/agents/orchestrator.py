@@ -1,12 +1,22 @@
+from uuid import UUID
+
 from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command
 
 from app.agents.schemas import InsuranceAgentState, Intent
+from app.core.logging import get_logger
+from app.infra.database import AsyncSessionFactory
+from app.modules.handoff.service import HandoffService
 from .intent_router import intent_router
 from .chitchat import init_chitchat_agent
 from .insurance_advisor import init_insurance_advisor
+from .claim_agent import init_claim_agent
+
+
+logger = get_logger(__name__)
 
 
 # 一、定义节点
@@ -71,19 +81,60 @@ def find_previous_ai_message(messages: list[BaseMessage]) -> str:
     return {"messages": [AIMessage("保险推荐工作流暂未接入。")]}
 
 
-# 4.理赔节点
-async def claim_node(state: InsuranceAgentState) -> dict:
-    return {"messages": [AIMessage("理赔工作流暂未接入。")]}
-
-
 # 5.人工节点
-def human_handoff_node(state: InsuranceAgentState) -> dict:
-    return {"messages": [AIMessage("已记录转人工请求，后续可接入人工客服系统。")]}
+async def human_handoff_node(
+    state: InsuranceAgentState,
+    config: RunnableConfig,
+) -> dict:
+    configurable = config.get("configurable", {}) if config else {}
+    user_id = configurable.get("user_id")
+    if user_id is None:
+        return {"messages": [AIMessage("当前无法确认登录用户，转人工请求未登记，请重新登录后再试。")]}
+
+    thread_id = None
+    if configurable.get("thread_id"):
+        try:
+            thread_id = UUID(str(configurable["thread_id"]))
+        except (ValueError, TypeError):
+            thread_id = None
+
+    user_message = ""
+    for message in reversed(state.get("messages", [])):
+        if getattr(message, "type", None) == "human":
+            user_message = str(message.content)
+            break
+
+    try:
+        async with AsyncSessionFactory() as session:
+            request = await HandoffService(session).create_request(
+                user_id=int(user_id),
+                thread_id=thread_id,
+                user_message=user_message,
+            )
+        ticket = str(request.id)
+        return {
+            "messages": [
+                AIMessage(
+                    f"已登记转人工请求（工单号：{ticket[:8].upper()}）。"
+                    "当前尚未接入实时人工坐席，客服接入后可按此工单号跟进。"
+                )
+            ]
+        }
+    except Exception:
+        logger.exception("登记转人工请求失败")
+        return {"messages": [AIMessage("转人工请求提交失败，请稍后再试。")]}
 
 
 # 6.fallback节点
 def fallback_node(state: InsuranceAgentState) -> dict:
-    return {"messages": [AIMessage("我还不能确定你的需求，请说明是想咨询保险、推荐方案还是办理理赔。")]}
+    return {
+        "messages": [
+            AIMessage(
+                "我暂时没太理解你的需求。可以告诉我你想办理哪类事项："
+                "产品咨询、方案规划、保单查询、理赔查询或理赔材料指引，也可以明确说要转人工客服。"
+            )
+        ]
+    }
 
 # 二、定义主Graph
 def init_insurance_orchestrator(
@@ -95,7 +146,7 @@ def init_insurance_orchestrator(
     builder.add_node("route", route_node)
     builder.add_node("chitchat", init_chitchat_agent())
     builder.add_node("recommendation_plan", init_insurance_advisor())
-    builder.add_node("claim", claim_node)
+    builder.add_node("claim", init_claim_agent())
     builder.add_node("human_handoff", human_handoff_node)
     builder.add_node("fallback", fallback_node)
 

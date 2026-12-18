@@ -16,20 +16,21 @@ class ChatThreadService:
         self.agent = agent
 
     async def add(self, user_id: int , title: str):
-        # 用上下文管理，开启事务，运行完成，自动commit，出现异常，自动rollback
-        async with self.session.begin():
-            # 创建对象，对象 映射 到数据库 一条数据
-            chat_thread = ChatThread(user_id = user_id, title = title)
-            # 新增对象，就是插入一条数据
+        try:
+            chat_thread = ChatThread(user_id=user_id, title=title)
             await self.repository.add(chat_thread)
-
+            await self.session.commit()
+            await self.session.refresh(chat_thread)
             return chat_thread
+        except Exception:
+            await self.session.rollback()
+            raise
 
     async def list_by_user(self, user_id: int):
         return await self.repository.list_by_user_id(user_id)
 
     async def delete(self, user_id: int, thread_id: str):
-        async with self.session.begin():
+        try:
             # 1. 查询会话，校验会话是否属于用户
             chat_thread = await self.repository.required_owner(user_id, thread_id)
             if not chat_thread:
@@ -38,9 +39,13 @@ class ChatThreadService:
             await self.agent.checkpointer.adelete_thread(thread_id)
             # 3. 删除会话
             await self.repository.delete(chat_thread)
+            await self.session.commit()
+        except Exception:
+            await self.session.rollback()
+            raise
 
     async def rename(self, user_id: int, id: str, title: str):
-        async with self.session.begin():
+        try:
             # 1. 查询会话，校验会话是否属于用户
             chat_thread = await self.repository.required_owner(user_id, id)
             if not chat_thread:
@@ -49,11 +54,13 @@ class ChatThreadService:
             # 2. 修改会话名
             chat_thread.title = title
 
-            # 刷新一下
-            await self.session.flush()
+            await self.session.commit()
             await self.session.refresh(chat_thread)
 
             return chat_thread
+        except Exception:
+            await self.session.rollback()
+            raise
 
     async def get_chat_history(self, user_id: int, thread_id: str):
         # 1. 校验当前会话是否属于当前用户
@@ -99,7 +106,6 @@ class ChatThreadService:
             messages=messages,
             interrupt=interrupts[0].value if interrupts else None
         )
-
 
 
 
